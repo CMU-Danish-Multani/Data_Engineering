@@ -23,7 +23,7 @@ from fiscal_metrics import filing_periods
 from sec_companyfacts import ENV_FILE, mongo_unit_concepts
 
 
-SPLITS = Path(__file__).resolve().parent / "data/reference/stock_splits.csv"
+SPLITS = Path(__file__).resolve().parents[2] / "data/reference/stock_splits.csv"
 EPS = "EarningsPerShareDiluted"
 SHARES = "WeightedAverageNumberOfDilutedSharesOutstanding"
 NET_INCOME = "NetIncomeLoss"

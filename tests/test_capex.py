@@ -1,6 +1,10 @@
 """Regression checks for selecting an original SEC disclosure."""
 
 import unittest
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src/scripts"))
 
 from load_capex import TAGS, ytd_fact
 

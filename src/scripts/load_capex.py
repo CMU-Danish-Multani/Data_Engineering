@@ -7,7 +7,7 @@ from fiscal_metrics import filing_periods, load_metric, read_filing_references
 
 
 TAGS = ("PaymentsToAcquirePropertyPlantAndEquipment", "PaymentsToAcquireProductiveAssets")
-REFERENCE = Path(__file__).resolve().parent / "data/reference/capex_filing_lines.csv"
+REFERENCE = Path(__file__).resolve().parents[2] / "data/reference/capex_filing_lines.csv"
 
 
 def filing_references():

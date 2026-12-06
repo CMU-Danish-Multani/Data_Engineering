@@ -7,9 +7,9 @@ connection URI, and `SEC_USER_AGENT` to the team name and contact email.
 These variables can also go in the ignored `src/stock_db/alembic_migration/.env`.
 
 ```bash
-uv run sec_companyfacts.py
-uv run extract_revenue.py --from-mongo --fiscal-year 2025
-uv run load_revenue.py --from-mongo --fiscal-year 2025
+uv run src/scripts/sec_companyfacts.py
+uv run src/scripts/extract_revenue.py --from-mongo --fiscal-year 2025
+uv run src/scripts/load_revenue.py --from-mongo --fiscal-year 2025
 ```
 
 The first command fetches Company Facts for each ticker in `dev.companies`.
@@ -33,7 +33,7 @@ the fiscal calendar and the denominator for CapEx as a percentage of revenue.
 After applying the Alembic migrations, run:
 
 ```bash
-uv run load_capex.py --start-year 2019 --end-year 2025
+uv run src/scripts/load_capex.py --start-year 2019 --end-year 2025
 ```
 
 The loader reads USD cash purchases from the investing section of each
@@ -69,7 +69,7 @@ ORDER BY ticker;
 After applying the migrations and loading the revenue quarters, run:
 
 ```bash
-uv run load_operating_income.py --start-year 2019 --end-year 2025
+uv run src/scripts/load_operating_income.py --start-year 2019 --end-year 2025
 ```
 
 The loader reads consolidated GAAP operating income (or loss) from the SEC
@@ -103,7 +103,7 @@ ORDER BY ticker;
 After applying the migrations and loading the revenue and CapEx quarters, run:
 
 ```bash
-uv run load_operating_cash_flow.py --start-year 2019 --end-year 2025
+uv run src/scripts/load_operating_cash_flow.py --start-year 2019 --end-year 2025
 ```
 
 The loader reads consolidated `NetCashProvidedByUsedInOperatingActivities`
@@ -131,7 +131,7 @@ ORDER BY ticker, fiscal_quarter;
 After the revenue, CapEx, operating cash flow and price loads, run:
 
 ```bash
-uv run load_valuation_inputs.py --start-year 2019 --end-year 2025
+uv run src/scripts/load_valuation_inputs.py --start-year 2019 --end-year 2025
 ```
 
 `dev.quarterly_valuation_inputs` stores, per fiscal quarter, diluted EPS,
@@ -158,9 +158,9 @@ view at fiscal Q4, where the trailing four quarters are the fiscal year.
 ## Product KPIs from earnings releases
 
 ```bash
-uv run fetch_earnings_releases.py
-uv run load_product_kpis.py --dry-run
-uv run load_product_kpis.py
+uv run src/scripts/fetch_earnings_releases.py
+uv run src/scripts/load_product_kpis.py --dry-run
+uv run src/scripts/load_product_kpis.py
 ```
 
 The first command stores each 8-K Item 2.02 Exhibit 99.1 in the MongoDB
@@ -179,7 +179,7 @@ Apply the Alembic migrations, then run the price loader from the repository root
 
 ```bash
 uv run alembic -c src/stock_db/alembic_migration/alembic.ini upgrade head
-uv run load_stock_prices.py --start 2024-07-01 --end 2025-07-01
+uv run src/scripts/load_stock_prices.py --start 2024-07-01 --end 2025-07-01
 ```
 
 The end date is exclusive. The loader uses the Yahoo Finance daily chart feed
@@ -192,7 +192,7 @@ Repeated downloads with unchanged historical values reuse the existing snapshot.
 
 ## Institutional holdings (Form 13F)
 
-After applying the Alembic migrations, run `uv run load_13f.py`. The default
+After applying the Alembic migrations, run `uv run src/scripts/load_13f.py`. The default
 SEC download covers filings submitted June to August 2025. Use `--window` for
 another supported filing window, or add `--archive /path/to/the-same-filename.zip`
 to replay a saved ZIP. The loader uses `SEC_USER_AGENT` and `DATABASE_URL`.
@@ -216,7 +216,7 @@ Load the March to May and June to August 2025 SEC filing windows to compare the
 March 31 and June 30 reporting dates. To add the earlier window:
 
 ```bash
-uv run load_13f.py --window 01mar2025-31may2025_form13f.zip
+uv run src/scripts/load_13f.py --window 01mar2025-31may2025_form13f.zip
 ```
 
 After applying Alembic migrations, this query compares Microsoft share counts:
@@ -250,7 +250,7 @@ both sides. Changes are in reported units, without split adjustments.
 (
     set -e
     for year in 2019 2020 2021 2022 2023 2024 2025; do
-        uv run load_revenue.py --from-mongo --fiscal-year "$year" --tickers MSFT AMZN GOOGL META NVDA
+        uv run src/scripts/load_revenue.py --from-mongo --fiscal-year "$year" --tickers MSFT AMZN GOOGL META NVDA
     done
 )
 ```
@@ -285,3 +285,49 @@ Growth is NULL when the prior year is missing or prior revenue is zero.
 
 The FY2019 to FY2025 load covers 140 quarters across the five companies and
 provides 120 year-over-year comparisons, beginning with FY2020.
+
+## Local dashboard API
+
+The FastAPI backend is implemented under `src/stock_db/backend`, with its
+lifespan and application entry point in `src/main.py`. See
+[src/stock_db/backend/README.md](src/stock_db/backend/README.md) for setup,
+endpoint contracts, migration instructions and the mapping to prototype pages.
+
+```sh
+uv sync --locked
+uv run alembic -c src/stock_db/alembic_migration/alembic.ini upgrade head
+uv run uvicorn main:app --app-dir src --reload
+```
+
+Open http://127.0.0.1:8000/docs to try the API. The frontend and RAG page are
+separate follow-up work.
+
+## Dashboard frontend
+
+The React/TypeScript application lives in `frontend/` and follows the team's
+GitHub Pages visual reference. With the backend running on port 8000, start it
+in a second terminal (Node.js 22+):
+
+```sh
+cd frontend
+npm ci
+npm run dev
+```
+
+Open http://127.0.0.1:5173. See [frontend/README.md](frontend/README.md) for page
+behavior and production build commands. All dashboard data comes through the
+backend; the RAG page remains a planned feature.
+
+### Start and stop both servers together
+
+After `uv sync --locked` and `cd frontend && npm ci`, with Node.js 22+ on PATH:
+
+```sh
+python local_launcher.py
+```
+
+The launcher starts FastAPI, waits for database readiness, then starts Vite.
+Open http://127.0.0.1:5173. Press **Ctrl+C** in the launcher terminal to stop
+both servers. If either server fails, the launcher stops the other as well.
+It uses the repository's `.venv` and works from any working directory. It does
+not install dependencies, apply migrations, or refresh data automatically.

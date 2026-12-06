@@ -92,7 +92,7 @@ def main():
         parser.error("Use a 2024-or-later SEC filing window (reported values are in dollars)")
     if args.archive and args.archive.name != args.window:
         parser.error("--archive filename must match --window")
-    load_dotenv(Path(__file__).resolve().parent / "src/stock_db/alembic_migration/.env")
+    load_dotenv(Path(__file__).resolve().parents[1] / "stock_db/alembic_migration/.env")
     if not os.getenv("DATABASE_URL"):
         parser.error("Set DATABASE_URL to the URL used by Alembic")
     engine = create_engine(os.environ["DATABASE_URL"])

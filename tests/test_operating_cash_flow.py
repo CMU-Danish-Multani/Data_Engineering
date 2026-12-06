@@ -1,6 +1,10 @@
 """Check signed quarters, the Q4 subtraction and original-filing selection."""
 
 import unittest
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src/scripts"))
 from datetime import date
 from types import SimpleNamespace
 

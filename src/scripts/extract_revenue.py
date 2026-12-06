@@ -7,7 +7,7 @@ from datetime import date, timedelta
 from pathlib import Path
 
 
-SOURCE = Path(__file__).resolve().parent / "data/raw/MSFT/companyfacts.json"
+SOURCE = Path(__file__).resolve().parents[2] / "data/raw/MSFT/companyfacts.json"
 TAG = "RevenueFromContractWithCustomerExcludingAssessedTax"
 REVENUE_TAGS = (TAG, "Revenues", "SalesRevenueNet")
 ANNUAL = {"10-K", "10-K/A"}
@@ -81,7 +81,7 @@ def fourth_quarter(ticker, start, end, annual, nine_months, earlier_rows):
     if derived < 0:
         raise ValueError(f"{ticker}: annual revenue below nine-month revenue")
     inputs = {"annual": annual, "nine_months": nine_months}
-    reference = Path(__file__).resolve().parent / "data/reference/quarterly_revenue_releases.csv"
+    reference = Path(__file__).resolve().parents[2] / "data/reference/quarterly_revenue_releases.csv"
     with reference.open(newline="") as source:
         matches = [r for r in csv.DictReader(source) if
                    (r["ticker"], r["start"], r["end"]) == (ticker, start.isoformat(), end.isoformat())]
