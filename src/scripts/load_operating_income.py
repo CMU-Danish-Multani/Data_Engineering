@@ -7,7 +7,7 @@ from fiscal_metrics import load_metric, read_filing_references
 
 
 TAG = "OperatingIncomeLoss"
-REFERENCE = Path(__file__).resolve().parent / "data/reference/operating_income_releases.csv"
+REFERENCE = Path(__file__).resolve().parents[2] / "data/reference/operating_income_releases.csv"
 # Historical statements in this project present amounts to the nearest million USD.
 ROUNDING_USD = 1_000_000
 

@@ -14,7 +14,7 @@ from pymongo import MongoClient
 from sqlalchemy import create_engine, text
 
 ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(ROOT / "src/scripts"))
 
 
 def scalar(conn, sql):

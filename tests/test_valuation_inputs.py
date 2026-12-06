@@ -1,6 +1,10 @@
 """Check the split basis, the split guard and the debt rules."""
 
 import unittest
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src/scripts"))
 from datetime import date
 from decimal import Decimal
 

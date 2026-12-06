@@ -129,7 +129,7 @@ def main():
     args = parser.parse_args()
     if args.start >= args.end:
         parser.error("--start must precede --end")
-    load_dotenv(Path(__file__).resolve().parent / "src/stock_db/alembic_migration/.env")
+    load_dotenv(Path(__file__).resolve().parents[1] / "stock_db/alembic_migration/.env")
     if not os.getenv("DATABASE_URL"):
         parser.error("Set DATABASE_URL to the PostgreSQL URL used by Alembic")
     engine = create_engine(os.environ["DATABASE_URL"])

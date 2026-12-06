@@ -15,7 +15,7 @@ from pymongo import MongoClient, UpdateOne
 from sqlalchemy import create_engine, text
 
 
-ENV_FILE = Path(__file__).resolve().parent / "src/stock_db/alembic_migration/.env"
+ENV_FILE = Path(__file__).resolve().parents[1] / "stock_db/alembic_migration/.env"
 
 
 def mongo_client():

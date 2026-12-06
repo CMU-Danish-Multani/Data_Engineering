@@ -11,7 +11,7 @@ from extract_revenue import quarterly_revenue, revenue_arguments
 
 
 def load(fiscal_year, from_mongo=False, tickers=("MSFT",)):
-    load_dotenv(Path(__file__).resolve().parent / "src/stock_db/alembic_migration/.env")
+    load_dotenv(Path(__file__).resolve().parents[1] / "stock_db/alembic_migration/.env")
     database_url = os.environ.get("DATABASE_URL")
     if not database_url:
         raise SystemExit("Set DATABASE_URL to the same PostgreSQL URL used by Alembic.")
