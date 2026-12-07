@@ -2,8 +2,8 @@
 
 React + TypeScript + Vite, following the team's GitHub Pages prototype's fonts,
 colors, layout, navigation and chart style. All four dashboards fetch the FastAPI
-backend; there is no bundled financial snapshot. Ask the filings is a disabled
-placeholder for the later RAG system.
+backend; there is no bundled financial snapshot. Ask the filings connects to the RAG API; configure and index the corpus first
+using `src/stock_db/backend/rag/README.md`.
 
 ## Run the local demo
 
@@ -31,7 +31,7 @@ no frontend environment file or credentials are needed.
 - Company: company/year selectors, annual cards, annual/quarterly trends and valuation history.
 - Products: company tabs, latest available metrics, coverage counts, missing-data gaps and SEC source links.
 - Fund activity: report-date/security filters, comparison counts, stacked bars and paginated manager rankings.
-- Ask the filings: labeled as planned; no simulated search results.
+- Ask the filings: company/period filters, cited answers, source passages and PostgreSQL KPI evidence.
 
 Use hash URLs such as `/#company/MSFT` and `/#products/META` for direct links.
 Dollar values are formatted in billions, percentages in percentage points, and

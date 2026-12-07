@@ -3,7 +3,7 @@
 FastAPI entry point: `src/main.py`. Routers live in `routes/`; each request uses
 one read-only PostgreSQL transaction. Lifespan creates the shared connection
 pool and disposes it on shutdown. No ingestion or MongoDB access occurs during
-dashboard requests. RAG and frontend implementation are separate work.
+dashboard requests. See `rag/README.md` for optional RAG setup and endpoints.
 
 ## Local demo
 

@@ -41,12 +41,12 @@ class BackendTests(unittest.TestCase):
             'Origin': 'http://localhost:5173', 'Access-Control-Request-Method': 'GET'})
         self.assertEqual(response.headers['access-control-allow-origin'], 'http://localhost:5173')
 
-    def test_openapi_has_four_dashboard_areas_but_no_rag(self):
+    def test_openapi_has_dashboards_and_rag(self):
         paths = self.client.get('/openapi.json').json()['paths']
         for path in ('/api/overview', '/api/companies/{ticker}/financials',
                      '/api/companies/{ticker}/products', '/api/funds/changes'):
             self.assertIn(path, paths)
-        self.assertFalse(any('ask' in path for path in paths))
+        self.assertIn('/api/rag/ask', paths)
 
 
 if __name__ == '__main__':

@@ -299,8 +299,7 @@ uv run alembic -c src/stock_db/alembic_migration/alembic.ini upgrade head
 uv run uvicorn main:app --app-dir src --reload
 ```
 
-Open http://127.0.0.1:8000/docs to try the API. The frontend and RAG page are
-separate follow-up work.
+Open http://127.0.0.1:8000/docs to try the API. The frontend runs separately; see the dashboard and RAG setup below.
 
 ## Dashboard frontend
 
@@ -316,7 +315,7 @@ npm run dev
 
 Open http://127.0.0.1:5173. See [frontend/README.md](frontend/README.md) for page
 behavior and production build commands. All dashboard data comes through the
-backend; the RAG page remains a planned feature.
+backend; the RAG page requires the optional setup below.
 
 ### Start and stop both servers together
 
@@ -331,3 +330,17 @@ Open http://127.0.0.1:5173. Press **Ctrl+C** in the launcher terminal to stop
 both servers. If either server fails, the launcher stops the other as well.
 It uses the repository's `.venv` and works from any working directory. It does
 not install dependencies, apply migrations, or refresh data automatically.
+
+## Ask the filings (RAG)
+
+Install `uv sync --locked --extra rag`, configure `MONGODB_URI` and `GROQ_API_KEY`
+in the ignored backend `.env`, then run:
+
+```sh
+uv run --extra rag python src/scripts/index_rag.py
+python local_launcher.py
+```
+
+See [RAG setup and design](src/stock_db/backend/rag/README.md) for corpus metadata,
+chunking, citations, filters and limitations. Open the **Ask the filings** tab
+after indexing.
