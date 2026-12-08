@@ -1,4 +1,156 @@
-# Data_Engineering
+# Stock Intelligence for AI Infrastructure
+
+CMU 95-815 Data Engineering, Section B2, Team 8. The pipeline brings four public data
+sources together to compare Amazon, Alphabet, Meta, Microsoft, and NVIDIA. The
+[public dashboard](https://cmu-danish-multani.github.io/Data_Engineering/) shows a saved
+snapshot. The connected React app and optional filing assistant run locally.
+
+## Start here
+
+| Code | What it does |
+| --- | --- |
+| [`src/scripts/`](src/scripts/) | Downloads and loads SEC Company Facts, earnings releases, daily prices, and 13F holdings. Extracts and validates financial and product metrics. |
+| [`data/reference/`](data/reference/) | Supplies reviewed filing values and stock-split ratios used in reconciliation. |
+| [`src/stock_db/alembic_migration/versions/`](src/stock_db/alembic_migration/versions/) | Creates PostgreSQL tables and views. The `dev` schema holds source and processed records. The `final` schema exposes analysis-ready metrics. |
+| [`src/main.py`](src/main.py) and [`src/stock_db/backend/`](src/stock_db/backend/) | Serves the final views through FastAPI and implements the optional filing assistant. |
+| [`frontend/`](frontend/) and [`local_launcher.py`](local_launcher.py) | Implements the React dashboard and starts the local backend and frontend together. |
+| [`tests/`](tests/) | Checks source parsing, fiscal-period calculations, valuation inputs, API behavior, and filing retrieval. |
+
+The Milestone 3 report documents the figures and validation results. The code
+and snapshot are public.
+Running the connected dashboard requires access to populated PostgreSQL views.
+Rebuilding the pipeline uses your own PostgreSQL and MongoDB connections and
+fetches public source data. The filing assistant also requires a Groq API key.
+
+## Rebuild the pipeline in order
+
+### 1. Set up the databases
+
+Use Python 3.10 or newer, `uv`, and PostgreSQL. Node.js 22 or newer and npm are
+needed for the React app. From the repository root, install the Python
+dependencies and create the local settings file:
+
+```sh
+uv sync --locked
+cp -n .env.example src/stock_db/alembic_migration/.env
+```
+
+Fill in `DATABASE_URL`, `MONGODB_URI`, and `SEC_USER_AGENT` in that ignored
+file. The SEC user agent should include the project name and a contact email.
+Use a PostgreSQL role with schema and write access for a rebuild. Keep real
+connection strings and keys in the local settings file.
+
+For a **new, empty PostgreSQL database**, connect to it with `psql` or pgAdmin
+and run this SQL once. The historical migration chain expects a `dev` schema
+and a legacy table to exist before its first revision.
+
+```sql
+CREATE SCHEMA dev;
+CREATE TABLE public.quarterly_revenue ();
+```
+
+Then apply the migrations with `DATABASE_URL` pointing to that database. This
+creates and seeds `dev.companies` and prepares the serving views. For an
+already populated database at the current revision, go straight to
+[launch and verify](#5-launch-and-verify).
+
+```sh
+uv run alembic -c src/stock_db/alembic_migration/alembic.ini upgrade head
+```
+
+### 2. Load SEC Company Facts and establish the fiscal calendar
+
+[The Company Facts downloader](src/scripts/sec_companyfacts.py) writes complete
+snapshots to MongoDB. [The revenue loader](src/scripts/load_revenue.py) selects
+the dated facts, reconciles Q4 where needed, and populates the PostgreSQL
+quarters that later stages use for matching.
+
+```sh
+(
+  set -e
+  uv run src/scripts/sec_companyfacts.py
+  for year in 2019 2020 2021 2022 2023 2024 2025; do
+    uv run src/scripts/load_revenue.py --from-mongo --fiscal-year "$year" \
+      --tickers MSFT AMZN GOOGL META NVDA
+  done
+)
+```
+
+### 3. Load financial inputs, prices, earnings releases, and product KPIs
+
+Run these in order. The first three scripts turn filing values into quarterly
+cash CapEx, operating income, and operating cash flow. Load daily prices before
+valuation. The earnings-release downloader uses the fiscal calendar from step
+2, and product KPIs come from those stored releases.
+
+```sh
+(
+  set -e
+  uv run src/scripts/load_capex.py --start-year 2019 --end-year 2025
+  uv run src/scripts/load_operating_income.py --start-year 2019 --end-year 2025
+  uv run src/scripts/load_operating_cash_flow.py --start-year 2019 --end-year 2025
+  uv run src/scripts/load_stock_prices.py --start 2019-01-01 --end 2026-12-06
+  uv run src/scripts/load_valuation_inputs.py --start-year 2019 --end-year 2025
+  uv run src/scripts/fetch_earnings_releases.py
+  uv run src/scripts/load_product_kpis.py
+)
+```
+
+The Yahoo Finance end date is exclusive. The command covers the report's
+trading-date range. The report's raw price count also includes overlapping
+historical downloads. Fresh SEC and Yahoo downloads can differ from the
+archived snapshots used in the report.
+
+### 4. Load the four Form 13F filing windows
+
+[The 13F loader](src/scripts/load_13f.py) retains each source ZIP and the
+holdings rows for the six tracked securities. The comparison views resolve
+amendments and compare the same manager and security across consecutive
+report dates. The windows below are SEC filing windows.
+
+```sh
+(
+  set -e
+  for window in \
+    01mar2025-31may2025_form13f.zip \
+    01jun2025-31aug2025_form13f.zip \
+    01sep2025-30nov2025_form13f.zip \
+    01dec2025-28feb2026_form13f.zip; do
+    uv run src/scripts/load_13f.py --window "$window"
+  done
+)
+```
+
+### 5. Launch and verify
+
+Run the commands from the repository root. `local_launcher.py` starts
+FastAPI and Vite using the prepared PostgreSQL database.
+
+```sh
+(cd frontend && npm ci)
+uv run python local_launcher.py
+```
+
+Open the [local dashboard](http://127.0.0.1:5173/) and the
+[API readiness check](http://127.0.0.1:8000/api/ready). In PostgreSQL, verify
+Microsoft's March 2025 revenue through the same view that serves the app:
+
+```sql
+SELECT period_end, revenue_usd
+FROM final.company_financials_quarterly
+WHERE ticker = 'MSFT' AND fiscal_year = 2025 AND fiscal_quarter = 3;
+```
+
+The report's database returns `2025-03-31` and `70066000000` USD. To run the
+Python checks, use `uv run python -m unittest discover -s tests`. For
+**Ask the Filings**, follow the [RAG setup](src/stock_db/backend/rag/README.md)
+to install the optional dependencies and build the Chroma index.
+
+## Pipeline details
+
+The sections below document the loaders, reconciliation rules, and example
+queries for each stage.
+
 ## SEC Company Facts ingestion
 
 From the repository root, run `uv sync --locked`. Set `DATABASE_URL` to the
@@ -25,6 +177,48 @@ The second command previews Microsoft quarterly revenue from the newest
 completed Microsoft snapshot. The third writes those rows to PostgreSQL
 `dev.quarterly_revenue`. Omitting `--from-mongo` uses the saved Microsoft
 file as before.
+
+### Fiscal-quarter revenue for the five companies
+
+```bash
+(
+    set -e
+    for year in 2019 2020 2021 2022 2023 2024 2025; do
+        uv run src/scripts/load_revenue.py --from-mongo --fiscal-year "$year" --tickers MSFT AMZN GOOGL META NVDA
+    done
+)
+```
+
+This loads a completed fiscal year per company in one PostgreSQL transaction.
+The extractor identifies fiscal-year boundaries from annual revenue facts and
+uses actual reported quarter dates, including NVIDIA's week-based year.
+It checks whole-company USD revenue across supported US-GAAP tags and selects
+the latest disclosure for the exact period. Q4 normally uses annual revenue
+minus the first nine months. Where published figures differ at million-dollar precision, the verified
+Q4 earnings-release rows in
+`data/reference/quarterly_revenue_releases.csv` supply the directly reported
+values. Their source URLs, filing IDs, and signed reconciliation differences
+are retained in the PostgreSQL row's `source_facts`. Use the annual filing
+value for annual revenue. Different companies' FY2025 periods end on
+different dates.
+
+After applying the migrations, compare each company's fiscal quarters in PostgreSQL:
+
+```sql
+SELECT ticker, fiscal_quarter, period_end, prior_year_period_end,
+       revenue_usd, prior_year_revenue_usd, round(revenue_growth_yoy_pct, 2) AS growth_pct
+FROM final.financial_metrics_quarterly
+WHERE fiscal_year = 2025
+ORDER BY ticker, fiscal_quarter;
+```
+
+The view publishes fiscal years with four consecutive quarters covering the
+annual filing period. It labels quarters in date order within that period and
+compares each with the same company's matching fiscal quarter one year earlier.
+Growth is NULL when the prior year is missing or prior revenue is zero.
+
+The FY2019 to FY2025 load covers 140 quarters across the five companies and
+provides 120 year-over-year comparisons, beginning with FY2020.
 
 ## Quarterly capital expenditure
 
@@ -175,7 +369,7 @@ and NVIDIA Data Center share of revenue.
 
 ## Daily stock prices
 
-Apply the Alembic migrations, then run the price loader from the repository root:
+Apply the Alembic migrations first. For a short price-loader example, run the commands below. Use [step 3](#3-load-financial-inputs-prices-earnings-releases-and-product-kpis) for the report date range.
 
 ```bash
 uv run alembic -c src/stock_db/alembic_migration/alembic.ini upgrade head
@@ -244,48 +438,6 @@ rows. An absent share disclosure is NULL. The comparison labels one-sided
 disclosures and calculates a share change only when valid counts exist on
 both sides. Changes are in reported units, without split adjustments.
 
-### Fiscal-quarter revenue for the five companies
-
-```bash
-(
-    set -e
-    for year in 2019 2020 2021 2022 2023 2024 2025; do
-        uv run src/scripts/load_revenue.py --from-mongo --fiscal-year "$year" --tickers MSFT AMZN GOOGL META NVDA
-    done
-)
-```
-
-This loads a completed fiscal year per company in one PostgreSQL transaction.
-The extractor identifies fiscal-year boundaries from annual revenue facts and
-uses actual reported quarter dates, including NVIDIA's week-based year.
-It checks whole-company USD revenue across supported US-GAAP tags and selects
-the latest disclosure for the exact period. Q4 normally uses annual revenue
-minus the first nine months. Where published figures differ at million-dollar precision, the verified
-Q4 earnings-release rows in
-`data/reference/quarterly_revenue_releases.csv` supply the directly reported
-values. Their source URLs, filing IDs, and signed reconciliation differences
-are retained in the PostgreSQL row's `source_facts`. Use the annual filing
-value for annual revenue. Different companies' FY2025 periods end on
-different dates.
-
-After applying the migrations, compare each company's fiscal quarters in PostgreSQL:
-
-```sql
-SELECT ticker, fiscal_quarter, period_end, prior_year_period_end,
-       revenue_usd, prior_year_revenue_usd, round(revenue_growth_yoy_pct, 2) AS growth_pct
-FROM final.financial_metrics_quarterly
-WHERE fiscal_year = 2025
-ORDER BY ticker, fiscal_quarter;
-```
-
-The view publishes fiscal years with four consecutive quarters covering the
-annual filing period. It labels quarters in date order within that period and
-compares each with the same company's matching fiscal quarter one year earlier.
-Growth is NULL when the prior year is missing or prior revenue is zero.
-
-The FY2019 to FY2025 load covers 140 quarters across the five companies and
-provides 120 year-over-year comparisons, beginning with FY2020.
-
 ## Local dashboard API
 
 The FastAPI backend is implemented under `src/stock_db/backend`, with its
@@ -319,7 +471,7 @@ backend; the RAG page requires the optional setup below.
 
 ### Start and stop both servers together
 
-After `uv sync --locked` and `cd frontend && npm ci`, with Node.js 22+ on PATH:
+After `uv sync --locked` and `(cd frontend && npm ci)`, with Node.js 22+ on PATH:
 
 ```sh
 python local_launcher.py
